@@ -1,0 +1,350 @@
+{
+  "sdk_min": "1.0.0-rc17",
+  "manifest": {
+    "id": "org.pinstant.engine.scratch",
+    "title": "Scratch Everywhere!",
+    "version": 1,
+    "version_name": "0.1.0",
+    "creator": {
+      "id": "pinstant",
+      "name": "Pinstant"
+    },
+    "category": "Engines",
+    "age_rating": {
+      "system": "PEGI",
+      "value": 3
+    },
+    "description": "Plays Scratch 3 projects (.sb3) on Pinstant, using the open-source Scratch Everywhere! runtime. Not affiliated with or endorsed by the Scratch Foundation or MIT.",
+    "license": "LGPL-3.0-only",
+    "links": [
+      {
+        "type": "source",
+        "url": "https://github.com/pinstant/scratch-engine",
+        "label": "This engine's source (LGPL-3.0)"
+      },
+      {
+        "type": "website",
+        "url": "https://github.com/ScratchEverywhere/ScratchEverywhere",
+        "label": "Scratch Everywhere! upstream (LGPL-3.0)"
+      }
+    ],
+    "media": {
+      "icon": "media/icon.png",
+      "hero": "media/hero.png",
+      "logo": "media/logo.png",
+      "card": "media/card.png",
+      "cover": "media/cover.png"
+    },
+    "tags": [
+      "engine"
+    ],
+    "type": "engine",
+    "provides": [
+      {
+        "format": "scratch3",
+        "name": "Scratch 3 projects",
+        "kind": "runtime",
+        "extensions": [
+          ".sb3"
+        ],
+        "format_api": 1
+      }
+    ],
+    "third_party": [
+      {
+        "name": "Scratch Everywhere!",
+        "license": "LGPL-3.0-only",
+        "url": "https://github.com/ScratchEverywhere/ScratchEverywhere",
+        "version": "b791ab27a8c91996ef8580ea6bbd1d5f9b7429e9"
+      },
+      {
+        "name": "yyjson",
+        "license": "MIT",
+        "url": "https://github.com/ibireme/yyjson",
+        "version": "0.13.0"
+      },
+      {
+        "name": "miniz",
+        "license": "MIT",
+        "url": "https://github.com/richgel999/miniz",
+        "version": "3.1.1"
+      },
+      {
+        "name": "expected-lite",
+        "license": "BSL-1.0",
+        "url": "https://github.com/martinmoene/expected-lite",
+        "version": "v0.10.0"
+      },
+      {
+        "name": "Ryu",
+        "license": "Apache-2.0 OR BSL-1.0",
+        "url": "https://github.com/ulfjack/ryu",
+        "version": "4c0618b0e44f"
+      },
+      {
+        "name": "LunaSVG",
+        "license": "MIT",
+        "url": "https://github.com/sammycage/lunasvg",
+        "version": "v3.5.0"
+      },
+      {
+        "name": "PlutoVG",
+        "license": "MIT AND FTL",
+        "url": "https://github.com/sammycage/plutovg",
+        "version": "v1.3.3"
+      },
+      {
+        "name": "stb (stb_image, stb_truetype, stb_vorbis)",
+        "license": "MIT OR Unlicense",
+        "url": "https://github.com/nothings/stb",
+        "version": "21866938dc82"
+      },
+      {
+        "name": "dr_libs (dr_wav, dr_mp3, dr_flac)",
+        "license": "MIT-0 OR Unlicense",
+        "url": "https://github.com/mackron/dr_libs",
+        "version": "dfbebc36e7a1"
+      },
+      {
+        "name": "TinySoundFont",
+        "license": "MIT",
+        "url": "https://github.com/schellingb/TinySoundFont",
+        "version": "a3621a19c650"
+      },
+      {
+        "name": "Fonts: Noto Sans, Noto Serif, Griffy, Handlee, Knewave, Scratch Savers",
+        "license": "OFL-1.1",
+        "url": "https://openfontlicense.org"
+      },
+      {
+        "name": "Font: Grand9K Pixel (Jayvee D. Enaguas)",
+        "license": "CC-BY-SA-3.0",
+        "url": "https://creativecommons.org/licenses/by-sa/3.0/"
+      },
+      {
+        "name": "Scratch Soundfont (Dogo6647; samples from Scratch support materials)",
+        "license": "CC-BY-SA-2.0",
+        "url": "https://creativecommons.org/licenses/by-sa/2.0/"
+      },
+      {
+        "name": "GCC libstdc++ / libgcc (Ubuntu 11.4.0)",
+        "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+        "url": "https://gcc.gnu.org"
+      }
+    ],
+    "settings": [
+      {
+        "id": "quality",
+        "label": "Stage resolution",
+        "type": "choice",
+        "options": [
+          {
+            "value": "standard",
+            "label": "Standard (480x360)"
+          },
+          {
+            "value": "high",
+            "label": "High (960x720, slower)"
+          }
+        ],
+        "default": "standard"
+      },
+      {
+        "id": "dpad",
+        "label": "D-pad keys",
+        "type": "choice",
+        "options": [
+          {
+            "value": "arrows",
+            "label": "Arrow keys"
+          },
+          {
+            "value": "letters",
+            "label": "Scratch Everywhere! letters"
+          }
+        ],
+        "default": "arrows"
+      },
+      {
+        "id": "stick_cursor",
+        "label": "Right stick moves the mouse",
+        "type": "toggle",
+        "default": false
+      },
+      {
+        "id": "volume",
+        "label": "Volume",
+        "type": "range",
+        "min": 0,
+        "max": 10,
+        "step": 1,
+        "default": 10
+      }
+    ]
+  },
+  "build": {
+    "sources": [
+      "vendor/ScratchEverywhere/source/*.cpp",
+      "vendor/ScratchEverywhere/source/runtime/*.cpp",
+      "vendor/ScratchEverywhere/source/ui/*.cpp",
+      "vendor/ScratchEverywhere/source/menus/*.cpp",
+      "vendor/ScratchEverywhere/source/runtime/executor/*.cpp",
+      "vendor/ScratchEverywhere/source/runtime/blocks/*.cpp",
+      "vendor/ScratchEverywhere/source/runtime/parser/*.cpp",
+      "vendor/ScratchEverywhere/source/runtime/jit/*.cpp",
+      "vendor/ScratchEverywhere/source/runtime/jit/ir/*.cpp",
+      "vendor/ScratchEverywhere/source/runtime/zip/miniz/*.cpp",
+      "vendor/ScratchEverywhere/source/audio/headless/*.cpp",
+      "src/*.cpp",
+      "src/platform/*.cpp",
+      "vendor/yyjson/yyjson.c",
+      "vendor/miniz/miniz.c",
+      "vendor/miniz/miniz_tdef.c",
+      "vendor/miniz/miniz_tinfl.c",
+      "vendor/miniz/miniz_zip.c",
+      "vendor/ryu/ryu/d2s.c",
+      "vendor/lunasvg/source/*.cpp",
+      "vendor/plutovg/source/*.c",
+      "src/*.c"
+    ],
+    "include": [
+      "src/compat",
+      "src/platform",
+      "vendor/ScratchEverywhere/include",
+      "vendor/ScratchEverywhere/source",
+      "vendor/ScratchEverywhere/include/runtime",
+      "vendor/ScratchEverywhere/source/runtime",
+      "vendor/ScratchEverywhere/include/ui",
+      "vendor/ScratchEverywhere/source/ui",
+      "vendor/ScratchEverywhere/include/menus",
+      "vendor/ScratchEverywhere/source/menus",
+      "vendor/ScratchEverywhere/include/runtime/executor",
+      "vendor/ScratchEverywhere/source/runtime/executor",
+      "vendor/ScratchEverywhere/include/runtime/blocks",
+      "vendor/ScratchEverywhere/source/runtime/blocks",
+      "vendor/ScratchEverywhere/include/runtime/parser",
+      "vendor/ScratchEverywhere/source/runtime/parser",
+      "vendor/ScratchEverywhere/include/runtime/jit",
+      "vendor/ScratchEverywhere/source/runtime/jit",
+      "vendor/ScratchEverywhere/include/runtime/jit/ir",
+      "vendor/ScratchEverywhere/source/runtime/jit/ir",
+      "vendor/ScratchEverywhere/include/runtime/zip/miniz",
+      "vendor/ScratchEverywhere/source/runtime/zip/miniz",
+      "vendor/ScratchEverywhere/include/platforms",
+      "vendor/ScratchEverywhere/source/platforms",
+      "vendor/ScratchEverywhere/include/audio/headless",
+      "vendor/ScratchEverywhere/source/audio/headless",
+      "vendor/ScratchEverywhere/include",
+      "vendor/ScratchEverywhere/external-include",
+      "vendor/yyjson",
+      "vendor/miniz",
+      "vendor/ryu",
+      "vendor/ryu/ryu",
+      "vendor/expected-lite",
+      "vendor/lunasvg/include",
+      "vendor/plutovg/include",
+      "vendor/stb",
+      "vendor/dr_libs",
+      "vendor/TinySoundFont"
+    ],
+    "libs": [],
+    "cxx_stdlib": "libstdc++",
+    "defines": [
+      "NDEBUG",
+      "nsel_CONFIG_NO_EXCEPTIONS=1",
+      "ENABLE_AUDIO",
+      "ENABLE_BITMAP",
+      "ENABLE_SVG",
+      "ENABLE_CACHING",
+      "SE_SVG_GROWTH_PERCENT=125",
+      "PLATFORM_HAS_KEYBOARD",
+      "PLATFORM_HAS_CONTROLLER",
+      "PLATFORM_HAS_MOUSE",
+      "RENDERER_HEADLESS",
+      "WINDOWING_HEADLESS",
+      "AUDIO_HEADLESS",
+      "__PINSTANT__",
+      "PLUTOVG_BUILD_STATIC",
+      "LUNASVG_BUILD_STATIC",
+      "__STDC_NO_THREADS__",
+      "__STDC_NO_ATOMICS__",
+      "PLUTOVG_DISABLE_FONT_FACE_CACHE_LOAD=1",
+      "MINIZ_NO_TIME",
+      "STBI_NO_THREAD_LOCALS",
+      "PINSTANT"
+    ],
+    "cflags": [
+      "-O2",
+      "-w"
+    ],
+    "stack_size": 4194304,
+    "data": [
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/missing.png",
+        "to": "gfx/ingame/missing.png"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/speech.svg",
+        "to": "gfx/ingame/speech.svg"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/speech_simple.svg",
+        "to": "gfx/ingame/speech_simple.svg"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/speechbubble.svg",
+        "to": "gfx/ingame/speechbubble.svg"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/scratch.sf2",
+        "to": "gfx/ingame/scratch.sf2"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/fonts/Grand9KPixel.ttf",
+        "to": "gfx/ingame/fonts/Grand9KPixel.ttf"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/fonts/Griffy-Regular.ttf",
+        "to": "gfx/ingame/fonts/Griffy-Regular.ttf"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/fonts/Handlee-Regular.ttf",
+        "to": "gfx/ingame/fonts/Handlee-Regular.ttf"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/fonts/Knewave-Regular.ttf",
+        "to": "gfx/ingame/fonts/Knewave-Regular.ttf"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/fonts/NotoSans-Medium.ttf",
+        "to": "gfx/ingame/fonts/NotoSans-Medium.ttf"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/fonts/NotoSerif-Regular.ttf",
+        "to": "gfx/ingame/fonts/NotoSerif-Regular.ttf"
+      },
+      {
+        "from": "vendor/ScratchEverywhere/gfx/ingame/fonts/ScratchSavers.ttf",
+        "to": "gfx/ingame/fonts/ScratchSavers.ttf"
+      }
+    ],
+    "lang": "cpp",
+    "licenses": [
+      "LICENSE",
+      "licenses/GPL-3.0.txt",
+      "licenses/yyjson-MIT.txt",
+      "licenses/miniz-MIT.txt",
+      "licenses/expected-lite-BSL-1.0.txt",
+      "licenses/ryu-Apache-2.0.txt",
+      "licenses/ryu-BSL-1.0.txt",
+      "licenses/lunasvg-MIT.txt",
+      "licenses/plutovg-MIT.txt",
+      "licenses/plutovg-FreeType-FTL.txt",
+      "licenses/stb-MIT-or-public-domain.txt",
+      "licenses/dr_libs-MIT-0-or-public-domain.txt",
+      "licenses/TinySoundFont-MIT.txt",
+      "licenses/ScratchSavers-OFL-1.1.txt",
+      "licenses/fonts-and-sounds.txt"
+    ]
+  }
+}

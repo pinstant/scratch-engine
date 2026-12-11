@@ -1,0 +1,343 @@
+#include "input.hpp"
+#include "menuManager.hpp"
+#include <algorithm>
+#include <cstdlib>
+#include <iterator>
+#include <keyboard.hpp>
+#include <log.hpp>
+#include <renderer.hpp>
+#include <textInputMenu.hpp>
+
+InputDevice *globalInputDevice = nullptr;
+
+std::pair<float, float> Input::leftJoystick = {0, 0};
+std::pair<float, float> Input::rightJoystick = {0, 0};
+
+std::vector<std::string> Input::inputButtons;
+std::vector<std::string> Input::inputKeys;
+std::map<std::string, std::string> Input::inputControls;
+std::vector<std::string> Input::inputBuffer;
+std::unordered_map<std::string, int> Input::keyHeldDuration;
+std::unordered_set<Block *> Input::codePressedBlockOpcodes;
+Input::Mouse Input::mousePointer;
+Sprite *Input::draggingSprite = nullptr;
+int Input::mouseScrollDelta = 0;
+float Input::mouseScrollPrecise = 0.0f;
+
+std::string Input::inputText = "";
+std::vector<TextEvent> Input::textEvents;
+bool Input::textEventsNative = false;
+bool Input::textEditorActive = false;
+static std::string appClipboard;
+
+int Input::inputViewportX = 0;
+int Input::inputViewportY = 0;
+int Input::inputViewportW = 0;
+int Input::inputViewportH = 0;
+
+InputDevice *Input::getGlobalInputDevice() {
+    return globalInputDevice;
+}
+
+void Input::setControllerType(ControllerType type) {
+    if (globalInputDevice) globalInputDevice->setControllerType(type);
+}
+
+ControllerType Input::getControllerType() {
+    if (globalInputDevice) return globalInputDevice->getControllerType();
+    return ControllerType::Unknown;
+}
+
+void InputDevice::startTextInput(const std::string &hintText, bool numberKeyboard) { Keyboard::open(MenuManager::builder); }
+
+bool InputDevice::isTextInputActive() { return Keyboard::isOpen(); };
+
+void InputDevice::endTextInput() { Keyboard::close(MenuManager::builder); };
+
+std::string InputDevice::openSoftwareKeyboard(const char *hintText) {
+    MenuManager::unloadMenu(MenuId::TextInputMenu);
+    MenuManager::loadedMenus[MenuId::TextInputMenu] = std::make_unique<TextInputMenu>(std::string(hintText));
+    MenuManager::changeMenu(MenuId::TextInputMenu);
+    TextInputMenu *menu = reinterpret_cast<TextInputMenu *>(MenuManager::loadedMenus[MenuId::TextInputMenu].get());
+
+    while (Render::appShouldRun() && !menu->shouldEnd) {
+        Input::getInput();
+        Render::beginFrame(1, 0, 0, 0);
+        MenuManager::render();
+        Render::endFrame();
+    }
+
+    MenuManager::toUnload = MenuId::TextInputMenu;
+    MenuManager::changeMenu(MenuManager::lastMenu);
+    std::string ret = Input::inputText;
+    Input::inputText.clear();
+    return ret;
+}
+
+void Input::setGlobalInputDevice(InputDevice *device) {
+    globalInputDevice = device;
+}
+
+void Input::destroyGlobalInputDevice() {
+    if (globalInputDevice) delete globalInputDevice;
+}
+
+std::array<int, 2> Input::getTouchPosition() {
+    std::array<int, 2> pos = {0, 0};
+    if (globalInputDevice) pos = globalInputDevice->getTouchPosition();
+#if !defined(PLATFORM_HAS_MOUSE) && !defined(PLATFORM_HAS_TOUCH)
+    if (pos[0] == 0 && pos[1] == 0 && mousePointer.isMoving) {
+        pos[0] = static_cast<int>((mousePointer.x * Render::renderScale) + (Render::getWidth() * 0.5f));
+        pos[1] = static_cast<int>((-mousePointer.y * Render::renderScale) + (Render::getHeight() * 0.5f));
+    }
+#endif
+    return pos;
+}
+
+std::vector<InputTouch> Input::getTouches() {
+    std::vector<InputTouch> touches;
+    if (globalInputDevice) touches = globalInputDevice->getTouches();
+
+    if (touches.empty() && globalInputDevice) {
+        const std::array<int, 2> pos = globalInputDevice->getTouchPosition();
+        if (pos[0] != 0 || pos[1] != 0) {
+            InputTouch touch;
+            touch.x = pos[0];
+            touch.y = pos[1];
+            touches.push_back(touch);
+        }
+    }
+
+    return touches;
+}
+
+bool Input::hasConnectedGamepad() {
+#if defined(__3DS__) || defined(__WIIU__) || defined(VITA) || defined(__NDS__) // touch platforms with built-in physical controls
+    return true;
+#else
+    if (globalInputDevice) return globalInputDevice->hasConnectedGamepad();
+    return false;
+#endif
+}
+
+void Input::getInput() {
+    if (globalInputDevice) globalInputDevice->getInput();
+}
+
+void Input::startTextInput(const std::string &hintText, bool numberKeyboard) {
+    if (globalInputDevice) globalInputDevice->startTextInput(hintText, numberKeyboard);
+}
+
+bool Input::isTextInputActive() {
+    if (globalInputDevice) return globalInputDevice->isTextInputActive();
+    return false;
+}
+
+void Input::endTextInput() {
+    if (globalInputDevice) globalInputDevice->endTextInput();
+}
+
+std::string Input::openSoftwareKeyboard(const char *hintText) {
+    if (const char *automatic = std::getenv("SE_AUTOANSWER"); automatic != nullptr) return automatic;
+    if (globalInputDevice) return globalInputDevice->openSoftwareKeyboard(hintText);
+    return "";
+}
+
+void Input::setClipboardText(const std::string &text) {
+    appClipboard = text;
+    if (globalInputDevice) globalInputDevice->setClipboardText(text);
+}
+
+bool Input::sendTypedText(const std::string &text) {
+    if (!textEditorActive) return false;
+    TextEvent event;
+    event.text = text;
+    textEvents.push_back(std::move(event));
+    return true;
+}
+
+bool Input::sendTextKey(TextKey key, uint8_t mods) {
+    if (!textEditorActive) return false;
+    TextEvent event;
+    event.type = TextEvent::Type::Key;
+    event.key = key;
+    event.mods = mods;
+    textEvents.push_back(std::move(event));
+    return true;
+}
+
+std::string Input::getClipboardText() {
+    std::string system;
+    if (globalInputDevice && globalInputDevice->getClipboardText(system)) return system;
+    return appClipboard;
+}
+
+void Input::setInputViewport(int x, int y, int w, int h) {
+    inputViewportX = x;
+    inputViewportY = y;
+    inputViewportW = w;
+    inputViewportH = h;
+}
+
+void Input::clearInputViewport() {
+    inputViewportW = 0;
+    inputViewportH = 0;
+}
+
+bool Input::hasInputViewport() {
+    return inputViewportW > 0 && inputViewportH > 0;
+}
+
+void Input::applyInputViewportOffset(int &x, int &y) {
+    if (!hasInputViewport()) return;
+    x -= inputViewportX;
+    y -= inputViewportY;
+}
+
+void Input::scaleViewportToRenderSpace(int &x, int &y, int renderWidth, int renderHeight) {
+    if (!hasInputViewport()) return;
+    x = static_cast<int>(x * (static_cast<float>(renderWidth) / inputViewportW));
+    y = static_cast<int>(y * (static_cast<float>(renderHeight) / inputViewportH));
+
+    x = std::clamp(x, 0, renderWidth);
+    y = std::clamp(y, 0, renderHeight);
+}
+
+void Input::clampMouseToStage() {
+    mousePointer.x = std::clamp(static_cast<float>(mousePointer.x), -Scratch::projectWidth * 0.5f, Scratch::projectWidth * 0.5f);
+    mousePointer.y = std::clamp(static_cast<float>(mousePointer.y), -Scratch::projectHeight * 0.5f, Scratch::projectHeight * 0.5f);
+}
+
+void *Input::inputWindowHandleOverride = nullptr;
+
+void Input::setInputWindowHandle(void *handle) {
+    inputWindowHandleOverride = handle;
+}
+
+void Input::clearInputWindowHandle() {
+    inputWindowHandleOverride = nullptr;
+}
+
+void Input::applyControls(std::string controlsFilePath) {
+    Input::inputControls.clear();
+
+    if (controlsFilePath != "" && Scratch::projectType == ProjectType::UNEMBEDDED) {
+        // Load controls from file
+        std::ifstream file(controlsFilePath);
+        if (file.is_open()) {
+            Log::log("Loading controls from file: " + controlsFilePath);
+            const std::string controlsText((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            const sejson::Doc controlsDoc = sejson::Doc::parse(controlsText);
+            const sejson::Value controlsJson = controlsDoc.root();
+
+            // Access the "controls" object specifically
+            if (controlsJson.contains("controls")) {
+                const sejson::Value controls = controlsJson["controls"];
+
+                for (const auto &[keyView, value] : controls.items()) {
+                    const std::string key(keyView);
+
+                    if (key.empty() || value.empty())
+                        continue;
+
+                    // A key can be bound to several physical inputs.
+                    auto bind = [&key](const sejson::Value &button) {
+                        if (!button.is_string())
+                            return;
+
+                        const std::string name = button.get<std::string>();
+                        if (name.empty())
+                            return;
+
+                        Input::inputControls[name] = key;
+                        Log::log("Loaded control: " + key + " -> " + name);
+                    };
+                    if (value.is_array()) {
+                        for (const auto &button : value)
+                            bind(button);
+                    } else {
+                        bind(value);
+                    }
+                }
+                file.close();
+                return;
+            } else {
+                Log::logWarning("settings file does not contain controls.");
+                file.close();
+            }
+        } else {
+            Log::logWarning("Failed to open controls file: " + controlsFilePath);
+        }
+    }
+
+    // Default controls
+    for (size_t i = 0; i < static_cast<size_t>(SCRATCH_KEY_INDEX::COUNT); i++) {
+        Input::inputControls[CONTROLLER_STRINGS[i]] = SCRATCH_CONTROLS[i];
+    }
+}
+
+void Input::buttonPress(std::string button) {
+    Input::inputButtons.push_back(button);
+    if (Input::inputControls.find(button) != Input::inputControls.end()) {
+        Input::inputKeys.push_back(Input::inputControls[button]);
+    }
+}
+
+std::string Input::convertToKey(const Value keyName, const bool uppercaseKeys) {
+    if (keyName.isDouble()) {
+        const double key = keyName.get<double>();
+        if (key >= 48 && key <= 90) {
+            return std::string(1, std::tolower(static_cast<char>(static_cast<int>(key))));
+        }
+
+        switch (static_cast<int>(key)) {
+        case 32:
+            return "space";
+            break;
+        case 37:
+            return "left arrow";
+            break;
+        case 38:
+            return "up arrow";
+            break;
+        case 39:
+            return "right arrow";
+            break;
+        case 40:
+            return "down arrow";
+            break;
+        };
+    }
+
+    std::string key = keyName.get<std::string>();
+
+    if (uppercaseKeys) {
+        if (key == "SPACE") return "space";
+        if (key == "LEFT") return "left arrow";
+        if (key == "RIGHT") return "right arrow";
+        if (key == "UP") return "up arrow";
+        if (key == "DOWN") return "down arrow";
+    }
+
+    if (key == "space" || key == "left arrow" || key == "up arrow" || key == "right arrow" || key == "down arrow" || key == "enter" || key == "any") {
+        return key;
+    }
+
+    std::transform(key.begin(), key.end(), key.begin(), ::tolower);
+    if (key.length() > 0) {
+        key = key.substr(0, 1);
+    }
+
+    return key;
+}
+
+bool Input::checkSequenceMatch(const std::vector<std::string> sequence) {
+    if (inputBuffer.size() >= sequence.size()) {
+        std::vector<std::string> slicedBuffer((Input::inputBuffer).end() - sequence.size(), Input::inputBuffer.end());
+        for (unsigned int i = 0; i < sequence.size(); i++) {
+            if (sequence[i] != slicedBuffer[i]) return false;
+        }
+        return true;
+    }
+    return false;
+}

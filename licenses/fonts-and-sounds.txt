@@ -1,0 +1,22 @@
+Fonts and sounds shipped with this engine (all from Scratch Everywhere!'s gfx/ingame)
+
+Fonts (gfx/ingame/fonts), SIL Open Font License 1.1 unless noted; the full
+OFL 1.1 text is in ScratchSavers-OFL-1.1.txt (https://openfontlicense.org):
+  Griffy-Regular.ttf      Copyright (c) 2012 by Font Diner, Inc DBA Neapolitan, Reserved Font Name "Griffy"
+  Handlee-Regular.ttf     Copyright (c) 2011, Admix Designs, Reserved Font Name Handlee
+  Knewave-Regular.ttf     Copyright (c) 2011 by Tyler Finck
+  NotoSans-Medium.ttf     Copyright 2015-2021 Google LLC
+  NotoSerif-Regular.ttf   Copyright 2022 The Noto Project Authors
+  ScratchSavers.ttf       Copyright (c) 2012, Pablo Impallari, Rodrigo Fuenzalida, Igino Marini
+  Grand9KPixel.ttf        (c) 2009-2013 Grand Chaos Productions (Jayvee D. Enaguas),
+                          Creative Commons Attribution-ShareAlike 3.0,
+                          https://creativecommons.org/licenses/by-sa/3.0/
+
+Sound font (gfx/ingame/scratch.sf2, used by the Music extension):
+  "Scratch Soundfont" by Dogo6647 and Scratch Everywhere! contributors.
+  Its samples are Scratch support materials, licensed by the Scratch Team under
+  Creative Commons Attribution-ShareAlike 2.0,
+  https://creativecommons.org/licenses/by-sa/2.0/
+
+This engine is not affiliated with or endorsed by the Scratch Foundation, the
+Scratch Team or MIT. Scratch is a project of the Scratch Foundation.

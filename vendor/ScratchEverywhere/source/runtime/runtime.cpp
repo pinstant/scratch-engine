@@ -1,0 +1,406 @@
+#include "runtime.hpp"
+#include "audiostack.hpp"
+#include "blockExecutor.hpp"
+#include "bytecode_executor.hpp"
+#include "bytecode_jit.hpp"
+#include "collision.hpp"
+#include "discord.hpp"
+#include "math.hpp"
+#include "menuManager.hpp"
+#include "settings.hpp"
+#include "translation.hpp"
+#include "types.hpp"
+#include "unzip.hpp"
+#include <algorithm>
+#include <audio.hpp>
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <downloader.hpp>
+#include <image.hpp>
+#include <input.hpp>
+#include <iostream>
+#include <log.hpp>
+#include <math.h>
+#include <memory>
+#include <os.hpp>
+#include <parser.hpp>
+#include <renderer.hpp>
+#include <set>
+#include <speech_manager.hpp>
+#include <string>
+#include <touch_controls.hpp>
+#include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+#ifdef ENABLE_MENU
+#include <popupMenu.hpp>
+#endif
+
+#ifdef ENABLE_INSPECTOR
+#include <inspector.hpp>
+#endif
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+#ifdef ENABLE_JS_EXTENSIONS
+#include <jsext/manager.hpp>
+#endif
+#ifdef ENABLE_CUSTOM_EXTENSIONS
+#include <extensions/interface.hpp>
+#include <extensions/meta.hpp>
+
+std::vector<std::unique_ptr<extensions::Extension>> Scratch::extensions;
+#endif
+
+#if defined(ENABLE_DECTALK) && defined(ENABLE_AUDIO)
+#define DT_EXTERN
+#ifdef DECTALK_USE_SHARPVOX
+#include <DTCompat.h>
+#else
+#include <epsonapi.h>
+#endif
+#endif
+
+std::vector<Block *> Scratch::blocks;
+std::vector<Sprite *> Scratch::sprites;
+uint64_t Scratch::spritesEpoch = 0;
+Sprite *Scratch::stageSprite;
+std::string Scratch::answer;
+ProjectType Scratch::projectType;
+
+std::vector<BlockState *> Pools::states;
+std::vector<ScriptThread *> Pools::threads;
+BlockExecutor executor;
+
+bool Scratch::hasNativeExtensions = false;
+
+double Scratch::tempo = 60;
+
+int Scratch::projectWidth = 480;
+int Scratch::projectHeight = 360;
+int Scratch::cloneCount;
+int Scratch::maxClones = 300;
+int Scratch::FPS = 30;
+bool Scratch::turbo = false;
+bool Scratch::hqpen = false;
+bool Scratch::fencing = true;
+bool Scratch::miscellaneousLimits = true;
+bool Scratch::shouldStop = false;
+bool Scratch::forceRedraw = false;
+bool Scratch::accuratePen = false;
+bool Scratch::accurateCollision = true;
+bool Scratch::debugVars = false;
+bool Scratch::sb3InRam = true;
+bool Scratch::warpTimer = true;
+#if defined(__NDS__) || defined(GAMECUBE) || defined(__PSP__)
+bool Scratch::useBytecode = false;
+#else
+bool Scratch::useBytecode = true;
+#endif
+bool Scratch::useJit = false;
+std::string Scratch::runtimeOverride;
+bool Scratch::bytecodeCacheTooNew = false;
+bool Scratch::highQualitySvgs = true;
+
+Timer Scratch::fpsTimer(false);
+
+double Scratch::counter = 0;
+
+bool Scratch::nextProject = false;
+Value Scratch::dataNextProject;
+std::string Scratch::newBroadcast; // Once a broadcast block is executed, it stores the message here and starts all Hat blocks.
+
+bool Scratch::useCustomUsername = false;
+std::string Scratch::customUsername;
+
+std::unordered_map<std::string, std::shared_ptr<Image>> Scratch::costumeImages;
+std::set<std::string> Scratch::failedCostumeImages;
+
+bool Scratch::initializeRuntime() {
+    if (!OS::init()) {
+        return false;
+    }
+#ifndef __XBOX__
+    // Logging is already cleared on boot in OS::init on the Xbox.
+    Log::deleteLogFile();
+#endif
+    TranslationManager::loadLanguage();
+#ifndef LIBRETRO
+    if (!Render::init()) {
+        return false;
+    }
+#endif
+#ifdef ENABLE_DECTALK
+    TextToSpeechSafeInit();
+#endif
+    if (!SoundPlayer::init()) {
+        Log::logCritical("Failed to initialize audio.", false);
+        return false;
+    }
+    return true;
+}
+
+#ifdef __EMSCRIPTEN__
+bool Scratch::projectStepping = false;
+static ScriptThread *wasmMonitorThread = nullptr;
+
+static bool stepProjectOnce() {
+    std::pair<bool, bool> code = Scratch::stepScratchProject(*wasmMonitorThread);
+    if (code.first) return false;
+
+    Scratch::projectStepping = false;
+    delete wasmMonitorThread;
+    wasmMonitorThread = nullptr;
+    Scratch::cleanupScratchProject();
+    return code.second;
+}
+#endif
+
+bool Scratch::startScratchProject() {
+#ifdef __EMSCRIPTEN__
+    if (projectStepping) return stepProjectOnce();
+#endif
+
+#ifdef ENABLE_MENU
+    auto renderMenu = [&]() -> void {
+        Render::beginFrame(1, 0, 0, 0);
+        Input::getInput();
+        MenuManager::render();
+        Render::endFrame();
+    };
+
+    auto popup = [&](PopupType type, const std::string &text) -> PopupMenu * {
+        MenuManager::unloadMenu(MenuId::PopupMenu);
+        MenuManager::loadedMenus[MenuId::PopupMenu] = std::make_unique<PopupMenu>(type, text);
+        MenuManager::changeMenu(MenuId::PopupMenu);
+        return reinterpret_cast<PopupMenu *>(MenuManager::loadedMenus[MenuId::PopupMenu].get());
+    };
+
+    if (hasNativeExtensions) {
+        PopupMenu *popupMenu = popup(PopupType::AcceptOrCancel, TranslationManager::getTranslation("ui.popup.extensions"));
+
+        while (Render::appShouldRun() && popupMenu->accepted == -1) {
+            renderMenu();
+        }
+        MenuManager::toUnload = MenuId::PopupMenu;
+        if (popupMenu->accepted < 1) {
+            cleanupScratchProject();
+            return false;
+        }
+        MenuManager::changeMenu(MenuId::Ingame);
+        UI::Theme::loadIngameFonts();
+    }
+
+    if (bytecodeCacheTooNew) {
+        PopupMenu *popupMenu = popup(PopupType::Acknowledgement, TranslationManager::getTranslation("ui.popup.bytecodeCacheTooNew"));
+        while (Render::appShouldRun() && popupMenu->accepted == -1) {
+            renderMenu();
+        }
+        MenuManager::toUnload = MenuId::PopupMenu;
+        cleanupScratchProject();
+        return false;
+    }
+
+#endif
+
+#ifdef __EMSCRIPTEN__
+#ifdef ENABLE_JS_EXTENSIONS
+    jsext::emit("PROJECT_LOADED");
+#endif
+    initializeScratchProject();
+    Discord::setPlaying(Unzip::filePath);
+    wasmMonitorThread = new ScriptThread;
+    toggleDebugVars(debugVars);
+    projectStepping = true;
+    return stepProjectOnce();
+#else
+#ifdef ENABLE_JS_EXTENSIONS
+    jsext::emit("PROJECT_LOADED");
+#endif
+    std::pair<bool, bool> code;
+    initializeScratchProject();
+    Discord::setPlaying(Unzip::filePath);
+    ScriptThread monitorDisplayThread;
+    toggleDebugVars(debugVars);
+    while (true) {
+        code = stepScratchProject(monitorDisplayThread);
+        if (!code.first) {
+            cleanupScratchProject();
+            return code.second;
+        }
+    }
+
+    cleanupScratchProject();
+    return false;
+#endif
+}
+
+void Scratch::cleanupScratchProject() {
+#ifdef SE_JIT
+    BytecodeJit::shutdownBackground();
+#endif
+#ifdef ENABLE_CUSTOM_EXTENSIONS
+    extensions::cleanup();
+#endif
+#ifdef ENABLE_JS_EXTENSIONS
+    jsext::cleanup();
+#endif
+
+    Input::draggingSprite = nullptr;
+
+    if (Render::getSpeechManager())
+        Render::destroySpeechManager();
+
+    Scratch::cleanupSprites();
+    costumeImages.clear();
+    failedCostumeImages.clear();
+    Mixer::cleanupAudio();
+    Render::monitors.clear();
+
+    TextObject::cleanupText();
+    Render::penClear();
+    Render::cleanupPen();
+
+#ifdef ENABLE_CLOUDVARS
+    Parser::cleanupCloud();
+#endif
+
+    // Clean up ZIP archive and loader unconditionally
+    Unzip::zipArchive.reset();
+    Unzip::zipBuffer.clear();
+    Unzip::zipBuffer.shrink_to_fit();
+    Unzip::loader.reset();
+
+    DownloadManager::deinit();
+
+    // Reset Runtime
+
+    for (auto thread : BlockExecutor::threads) {
+        thread->clear();
+        Pools::threads.push_back(thread);
+    }
+    BlockExecutor::threads.clear();
+
+    std::unordered_set<BlockState *> deletedStates;
+    std::unordered_set<ScriptThread *> deletedThreads;
+
+    while (!Pools::states.empty() || !Pools::threads.empty()) {
+
+        if (!Pools::states.empty()) {
+            BlockState *state = Pools::states.back();
+            Pools::states.pop_back();
+            if (deletedStates.insert(state).second) {
+                state->clear();
+                if (state->myBlockThread != nullptr) delete state->myBlockThread;
+                delete state;
+            }
+        }
+
+        if (!Pools::threads.empty()) {
+            ScriptThread *thread = Pools::threads.back();
+            Pools::threads.pop_back();
+            if (deletedThreads.insert(thread).second) {
+                thread->clear();
+                delete thread;
+            }
+        }
+    }
+
+    Pools::states.clear();
+    Pools::states.shrink_to_fit();
+    Pools::threads.clear();
+    Pools::threads.shrink_to_fit();
+
+    for (Block *block : blocks) {
+        delete block;
+    }
+    blocks.clear();
+    blocks.shrink_to_fit();
+    sprites.shrink_to_fit();
+    stageSprite = nullptr;
+    answer.clear();
+    customUsername.clear();
+    projectWidth = 480;
+    projectHeight = 360;
+    cloneCount = 0;
+    maxClones = 300;
+    FPS = 30;
+    counter = 0;
+    hasNativeExtensions = false;
+    turbo = false;
+    hqpen = false;
+    fencing = true;
+    miscellaneousLimits = true;
+    shouldStop = false;
+    forceRedraw = false;
+    useCustomUsername = false;
+#if defined(__NDS__) || defined(__PSP__) || defined(GAMECUBE) || defined(__XBOX__)
+    sb3InRam = false;
+#else
+    sb3InRam = true;
+#endif
+    warpTimer = true;
+    bytecodeCacheTooNew = false;
+    projectType = ProjectType::UNEMBEDDED;
+    Render::renderMode = Render::TOP_SCREEN_ONLY;
+    Unzip::UnpackedInSD = false;
+    Unzip::filePath.clear();
+    TouchControls::cleanup();
+
+    Log::log("Cleaned up Scratch project.");
+}
+
+std::vector<std::string> Scratch::getUsedControls() {
+    std::vector<std::string> controls;
+
+    auto addControl = [&controls](const std::string &control) {
+        if (control.empty()) return;
+        if (std::find(controls.begin(), controls.end(), control) == controls.end()) {
+            controls.push_back(control);
+        }
+    };
+
+    for (Block *block : blocks) {
+        if (block == nullptr) continue;
+
+        std::string buttonCheck;
+        if (block->opcode == "sensing_keypressed") {
+            const ParsedInput *input = Scratch::getInput(block, "KEY_OPTION");
+            if (input != nullptr && input->inputType == ParsedInput::VALUE) {
+                buttonCheck = input->value.get<std::string>();
+            }
+        } else if (block->opcode == "event_whenkeypressed") {
+            buttonCheck = Scratch::getFieldValue(*block, "KEY_OPTION");
+        } else if (block->opcode == "makeymakey_whenMakeyKeyPressed") {
+            const ParsedInput *input = Scratch::getInput(block, "KEY");
+            if (input != nullptr && input->inputType == ParsedInput::VALUE) {
+                buttonCheck = input->value.get<std::string>();
+            }
+        } else if (block->opcode == "makeymakey_whenCodePressed") {
+            const ParsedInput *input = Scratch::getInput(block, "SEQUENCE");
+            if (input == nullptr || input->inputType != ParsedInput::VALUE) continue;
+
+            const std::string inputSequence = input->value.get<std::string>();
+            size_t start = 0;
+            size_t end = 0;
+            while ((end = inputSequence.find(' ', start)) != std::string::npos) {
+                addControl(inputSequence.substr(start, end - start));
+                start = end + 1;
+            }
+            addControl(inputSequence.substr(start));
+            continue;
+        } else {
+            continue;
+        }
+
+        addControl(buttonCheck);
+    }
+
+    return controls;
+}

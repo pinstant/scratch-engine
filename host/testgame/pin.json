@@ -1,0 +1,41 @@
+{
+  "sdk_min": "1.0.0-rc17",
+  "manifest": {
+    "id": "org.pinstant.test.scratchdemo",
+    "title": "Scratch engine test",
+    "version": 1,
+    "version_name": "0.1.0",
+    "creator": {
+      "id": "pinstant",
+      "name": "Pinstant"
+    },
+    "category": "Tests",
+    "age_rating": {
+      "system": "PEGI",
+      "value": 3
+    },
+    "description": "Test project for the Scratch engine: say, pen, a beep, right arrow and click.",
+    "type": "game",
+    "requires": {
+      "format": "scratch3"
+    },
+    "content": [
+      "content/test.sb3"
+    ],
+    "media": {
+      "icon": "media/icon.png",
+      "hero": "media/hero.png",
+      "logo": "media/logo.png",
+      "card": "media/card.png",
+      "cover": "media/cover.png"
+    }
+  },
+  "build": {
+    "data": [
+      {
+        "from": "content",
+        "to": "content"
+      }
+    ]
+  }
+}
