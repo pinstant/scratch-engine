@@ -7,6 +7,7 @@ namespace PinScreen {
 bool init(int w, int h);      // stage size in pixels (4:3)
 void shutdown();
 PinCanvas::Target &target();  // the back buffer being drawn
+void frameStart(); // the frame's drawing starts (for the timing log)
 void present();               // show it (scaled to the screen height, centred) and flip
 bool presentedSinceLastCheck();
 // Screen (1920x1080 space) -> stage pixel; false when outside the stage.

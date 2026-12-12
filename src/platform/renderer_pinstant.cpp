@@ -60,6 +60,7 @@ void Renderer_Headless::destroySpeechManager() {
 // ------------------------------------------------------------ frames and shapes
 void Renderer_Headless::beginFrame(int, int colorR, int colorG, int colorB) {
     if (hasFrameBegan) return;
+    PinScreen::frameStart();
     PinCanvas::Target &t = PinScreen::target();
     t.resetClip();
     PinCanvas::fillRect(t, 0, 0, t.w, t.h, {(uint8_t)colorR, (uint8_t)colorG, (uint8_t)colorB, 255});
@@ -228,6 +229,7 @@ void Renderer_Headless::renderPenLayer() {
 
 // ------------------------------------------------------------ the stage
 void Renderer_Headless::renderSprites() {
+    PinScreen::frameStart();
     PinCanvas::Target &t = PinScreen::target();
     t.resetClip();
     PinCanvas::fillRect(t, 0, 0, t.w, t.h, {255, 255, 255, 255});

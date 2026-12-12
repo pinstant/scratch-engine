@@ -193,19 +193,42 @@ void blit(Target &t, const Source &s, const Xform &x) {
 void blitCoverage(Target &t, const uint8_t *cov, int covPitch, int sx, int sy, int sw, int sh,
                   float dx0, float dy0, float dx1, float dy1, Color c) {
     if (sw <= 0 || sh <= 0 || dx1 <= dx0 || dy1 <= dy0) return;
-    int x0 = std::max((int)std::floor(dx0), t.cx0), x1 = std::min((int)std::ceil(dx1), t.cx1);
-    int y0 = std::max((int)std::floor(dy0), t.cy0), y1 = std::min((int)std::ceil(dy1), t.cy1);
     const float ku = sw / (dx1 - dx0), kv = sh / (dy1 - dy0);
+    if (std::fabs(ku - 1.0f) < 0.02f && std::fabs(kv - 1.0f) < 0.02f) {
+        // same size: copy the glyph pixel for pixel at a whole-pixel origin
+        const int ox = (int)std::lround(dx0), oy = (int)std::lround(dy0);
+        const int x0 = std::max(ox, t.cx0), x1 = std::min(ox + sw, t.cx1);
+        const int y0 = std::max(oy, t.cy0), y1 = std::min(oy + sh, t.cy1);
+        for (int y = y0; y < y1; y++) {
+            uint32_t *row = t.px + (size_t)y * t.pitch;
+            const uint8_t *src = cov + (size_t)(sy + y - oy) * covPitch + sx - ox;
+            for (int x = x0; x < x1; x++)
+                if (int a = src[x]) blend(t, row + x, c.r, c.g, c.b, a * c.a / 255);
+        }
+        return;
+    }
+    // scaled: each screen pixel takes the average coverage of the atlas area
+    // it covers (nearest sampling drops or doubles strokes of small text)
+    const int x0 = std::max((int)std::floor(dx0), t.cx0), x1 = std::min((int)std::ceil(dx1), t.cx1);
+    const int y0 = std::max((int)std::floor(dy0), t.cy0), y1 = std::min((int)std::ceil(dy1), t.cy1);
     for (int y = y0; y < y1; y++) {
-        int v = (int)((y + 0.5f - dy0) * kv);
-        if (v < 0 || v >= sh) continue;
+        const float v0 = std::max(0.0f, (y - dy0) * kv), v1 = std::min((float)sh, (y + 1 - dy0) * kv);
+        if (v1 <= v0) continue;
         uint32_t *row = t.px + (size_t)y * t.pitch;
-        const uint8_t *src = cov + (size_t)(sy + v) * covPitch + sx;
         for (int x = x0; x < x1; x++) {
-            int u = (int)((x + 0.5f - dx0) * ku);
-            if (u < 0 || u >= sw) continue;
-            int a = src[u];
-            if (a) blend(t, row + x, c.r, c.g, c.b, a * c.a / 255);
+            const float u0 = std::max(0.0f, (x - dx0) * ku), u1 = std::min((float)sw, (x + 1 - dx0) * ku);
+            if (u1 <= u0) continue;
+            float sum = 0;
+            for (int v = (int)v0; v < (int)std::ceil(v1); v++) {
+                const float wy = std::min(v1, v + 1.0f) - std::max(v0, (float)v);
+                const uint8_t *src = cov + (size_t)(sy + v) * covPitch + sx;
+                for (int u = (int)u0; u < (int)std::ceil(u1); u++) {
+                    const float wx = std::min(u1, u + 1.0f) - std::max(u0, (float)u);
+                    sum += src[u] * wx * wy;
+                }
+            }
+            const int a = (int)(sum / (ku * kv) + 0.5f);
+            if (a > 0) blend(t, row + x, c.r, c.g, c.b, std::min(a, 255) * c.a / 255);
         }
     }
 }
