@@ -3,8 +3,8 @@
   "manifest": {
     "id": "org.pinstant.engine.scratch",
     "title": "Scratch Everywhere!",
-    "version": 4,
-    "version_name": "0.2.0",
+    "version": 8,
+    "version_name": "0.2.4",
     "creator": {
       "id": "pinstant",
       "name": "Pinstant"
@@ -345,6 +345,10 @@
       "licenses/TinySoundFont-MIT.txt",
       "licenses/ScratchSavers-OFL-1.1.txt",
       "licenses/fonts-and-sounds.txt"
+    ],
+    "ldflags": [
+      "--wrap=abort",
+      "--wrap=__cxa_throw"
     ]
   }
 }

@@ -85,11 +85,13 @@ static int displayCommit(const struct pin_plane *pl, uint32_t n, uint32_t) {
 }
 
 static int audioOpen(struct pin_audio_config *) { return 0; }
+static long long audioClipped;
 static int audioWrite(const void *frames, uint32_t count) {
     const int16_t *s = (const int16_t *)frames;
     for (uint32_t i = 0; i < count * 2; i++) {
         int v = std::abs((int)s[i]);
         if (v > 256) audioLoud++;
+        if (v >= 32767) audioClipped++;
         if (v > audioPeak) audioPeak = v;
     }
     audioFrames += count;
@@ -197,9 +199,13 @@ void *pin_engine_data_load(const char *path, size_t *len) {
     if (len) *len = n;
     return d;
 }
-int pin_engine_setting_get(const char *, char *, size_t) { return 0; }
+int pin_engine_setting_get(const char *k, char *o, size_t n) {
+    const char *q = getenv("HOST_QUALITY");
+    if (q && !strcmp(k, "quality")) { snprintf(o, n, "%s", q); return (int)strlen(o); }
+    return 0;
+}
 int pin_engine_setting_int(const char *, int def) { return def; }
-int pin_engine_setting_bool(const char *, int def) { return def; }
+int pin_engine_setting_bool(const char *k, int def) { return !strcmp(k, "stick_cursor") && getenv("HOST_STICK") ? 1 : def; }
 int pin_engine_settings_changed(void) { return 0; }
 
 int pin_main(int argc, char **argv);
@@ -250,7 +256,7 @@ int main(int argc, char **argv) {
         }
     }
     int r = pin_main(argc, argv);
-    fprintf(stderr, "host: exit %d after %ld presents; audio %ld frames, %ld loud samples, peak %.0f\n", r, presents,
-            audioFrames, audioLoud, audioPeak);
+    fprintf(stderr, "host: exit %d after %ld presents; audio %ld frames, %ld loud samples, %lld clipped, peak %.0f\n", r, presents,
+            audioFrames, audioLoud, audioClipped, audioPeak);
     return r;
 }

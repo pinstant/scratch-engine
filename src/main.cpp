@@ -7,6 +7,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cxxabi.h>
+#include <exception>
+#include <typeinfo>
 #include <menuManager.hpp>
 #include <pinstant/pin.h>
 #include <pinstant/pin_engine.h>
@@ -17,6 +20,46 @@
 #include <unzip.hpp>
 
 static ScriptThread monitorDisplayThread;
+
+// A C++ throw can't be caught here (no unwinding): it ends in std::terminate.
+// Say what was thrown before the engine stops, instead of a bare exit 134.
+#if defined(__aarch64__) // the console build links with --wrap=abort,--wrap=__cxa_throw
+// abort() itself (linked with --wrap=abort): log who called it, as an
+// offset from pin_main, to look up in build/game.elf.
+extern "C" [[noreturn]] void __real_abort(void);
+extern "C" int pin_main(int, char **);
+extern "C" [[noreturn]] void __wrap_abort(void) {
+    const uintptr_t ra = (uintptr_t)__builtin_return_address(0);
+    pin_log("scratch: abort() called from pin_main%+lld", (long long)(ra - (uintptr_t)&pin_main));
+    __real_abort();
+}
+
+// A throw (linked with --wrap=__cxa_throw): the SDK has no unwind tables, so
+// it would abort inside the unwinder. Log what was thrown, and from where.
+extern "C" [[noreturn]] void __wrap___cxa_throw(void *obj, std::type_info *t, void (*)(void *)) {
+    const uintptr_t ra = (uintptr_t)__builtin_return_address(0);
+    const char *name = t ? t->name() : "?";
+    const char *what = "";
+    if (t && (!std::strncmp(name, "St", 2) || std::strstr(name, "nlohmann") || std::strstr(name, "exception")))
+        what = static_cast<std::exception *>(obj)->what();
+    pin_log("scratch: C++ exception %s (%s) thrown from pin_main%+lld", name, what, (long long)(ra - (uintptr_t)&pin_main));
+    std::_Exit(134);
+}
+
+#endif
+
+[[noreturn]] static void onTerminate() {
+    const std::type_info *t = abi::__cxa_current_exception_type();
+    const char *name = t ? t->name() : "none";
+    const char *what = "";
+    if (t && (!std::strncmp(name, "St", 2) || std::strstr(name, "nlohmann") || std::strstr(name, "exception"))) {
+        std::exception_ptr ep = std::current_exception();
+        void *obj = *reinterpret_cast<void **>(&ep); // libstdc++: the thrown object
+        if (obj) what = static_cast<std::exception *>(obj)->what();
+    }
+    pin_log("scratch: stopped by an uncaught C++ exception: %s: %s", name, what);
+    std::_Exit(134);
+}
 
 // ------------------------------------------------------------ engine files
 // The engine's own files (fonts, speech bubbles, the General MIDI sound font)
@@ -125,6 +168,7 @@ static void notice(const char *text) {
 
 int pin_main(int, char **) {
     pin_log("scratch: start");
+    std::set_terminate(onTerminate);
     const char *content = pin_engine_content(0);
     if (!content) {
         notice("Start a Scratch project from the dashboard.");

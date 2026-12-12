@@ -1,3 +1,6 @@
+#ifdef PINSTANT
+#include <pinstant/pin.h> // PINSTANT
+#endif
 #include "bytecode_executor.hpp"
 #include <cstdio>
 #include <map>
@@ -161,9 +164,23 @@ static uint64_t randState1 = 0;
 
 static uint64_t fastRandomNext() {
     if (randState0 == 0 && randState1 == 0) {
+#ifdef PINSTANT
+        // PINSTANT: std::random_device throws on the console (no entropy
+        // device); seed from the microsecond clock instead.
+        uint64_t seed = pin_time_us() * 0x9E3779B97F4A7C15ULL;
+        auto mix = [&seed]() {
+            uint64_t z = (seed += 0x9E3779B97F4A7C15ULL);
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+            return z ^ (z >> 31);
+        };
+        randState0 = mix();
+        randState1 = mix();
+#else
         std::random_device rd;
         randState0 = (static_cast<uint64_t>(rd()) << 32) ^ rd() ^ 0x9E3779B97F4A7C15ULL;
         randState1 = (static_cast<uint64_t>(rd()) << 32) ^ rd() ^ 0xBF58476D1CE4E5B9ULL;
+#endif
         if (randState0 == 0) randState0 = 1;
         if (randState1 == 0) randState1 = 2;
     }

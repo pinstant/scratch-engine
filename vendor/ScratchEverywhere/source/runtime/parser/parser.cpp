@@ -1,3 +1,6 @@
+#ifdef PINSTANT
+#include <pinstant/pin.h> // PINSTANT
+#endif
 #include "parser.hpp"
 #include "types.hpp"
 #include <algorithm>
@@ -60,9 +63,16 @@ void Parser::initCloud() {
     std::ifstream fileStream(usernameFilename.c_str());
     if (!fileStream.good()) {
         Log::log("initCloud: Generating new cloud username");
+#ifdef PINSTANT
+        // PINSTANT: no std::random_device on the console (it throws)
+        const uint64_t rnd = pin_time_us() * 0x9E3779B97F4A7C15ULL;
+        std::ostringstream usernameStream;
+        usernameStream << "player" << std::setw(7) << std::setfill('0') << (rnd >> 32) % 10000000;
+#else
         std::random_device rd;
         std::ostringstream usernameStream;
         usernameStream << "player" << std::setw(7) << std::setfill('0') << rd() % 10000000;
+#endif
         Scratch::cloudUsername = usernameStream.str();
         std::ofstream usernameFile;
         usernameFile.open(usernameFilename);
